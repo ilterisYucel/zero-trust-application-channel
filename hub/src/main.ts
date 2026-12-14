@@ -92,6 +92,7 @@ export async function createHub(
       const existing = gateway.sessionForPeer(peerId);
       if (existing) gateway.closeSession(existing.sessionId, "peer-reconnect");
     },
+    onPeerDisconnected: (peerId) => tunnelProxy.closePeerStreams(peerId),
     logger,
     sweepIntervalMs: config.sweepIntervalMs,
   });

@@ -492,8 +492,23 @@ export class TunnelProxy {
     } satisfies StreamCloseMessage);
   }
 
-  private cleanupHttp(state: HttpStreamState, reason: string): void {
-    if (this.httpStreams.get(state.streamId) !== state) return;
+  /**
+   * Komut — bir peer'ın TÜM açık stream'lerini kapatır (peer koptuğunda).
+   *
+   * Peer çöküşü/kopuşunda çağrılmazsa in-flight stream'ler idle zaman aşımına
+   * (varsayılan 5 dk) kadar açık kalır: consumer askıda bekler, slot tutulur.
+   * Bu metot raw yanıtı destroy edip slotu hemen serbest bırakır.
+   */
+  closePeerStreams(peerId: string, reason = "peer-disconnected"): void {
+    for (const state of [...this.httpStreams.values()]) {
+      if (state.session.peerId === peerId) this.cleanupHttp(state, reason);
+    }
+    for (const state of [...this.wsStreams.values()]) {
+      if (state.session.peerId === peerId) this.cleanupWs(state, reason);
+    }
+  }
+
+  private cleanupHttp(state: HttpStreamState, reason: string): void {    if (this.httpStreams.get(state.streamId) !== state) return;
     this.httpStreams.delete(state.streamId);
     if (!state.finished) state.raw.destroy();
     if (reason !== "done" && reason !== "stopped") {

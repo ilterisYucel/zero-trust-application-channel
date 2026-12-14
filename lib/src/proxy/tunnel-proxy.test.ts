@@ -234,6 +234,48 @@ describe("TunnelProxy HTTP akışı (T3.3)", () => {
     ).toBe(true);
   });
 
+  it("peer kopması → closePeerStreams açık stream'leri kapatır, slot serbest kalır", async () => {
+    const a = makeFakeSink();
+    const b = makeFakeSink();
+    const startA = proxy.startHttpStream({
+      session: makeSession(),
+      method: "GET",
+      path: "/",
+      headers: {},
+      raw: a.raw,
+    });
+    const startB = proxy.startHttpStream({
+      session: makeSession(),
+      method: "GET",
+      path: "/",
+      headers: {},
+      raw: b.raw,
+    });
+    await wait(10);
+    fake.emitControl({ type: "stream-open-ack", streamId: 1, statusCode: 200 });
+    fake.emitControl({ type: "stream-open-ack", streamId: 2, statusCode: 200 });
+    await Promise.all([startA, startB]);
+
+    proxy.closePeerStreams("c-1");
+
+    expect(a.raw.destroy).toHaveBeenCalled();
+    expect(b.raw.destroy).toHaveBeenCalled();
+    // Slotlar boşaldı: yeni stream açılışı hub'a stream-open frame'i gönderir.
+    const c = makeFakeSink();
+    void proxy.startHttpStream({
+      session: makeSession(),
+      method: "GET",
+      path: "/",
+      headers: {},
+      raw: c.raw,
+    });
+    await wait(5);
+    const opens = fake.sentControls.filter(
+      (m) => (m as { type?: string }).type === "stream-open",
+    );
+    expect(opens.length).toBe(3);
+  });
+
   it("kredi: YARI pencere eşiğinde yeni stream-window gönderilir", async () => {
     const small = new TunnelProxy(fake.channel, store, undefined, {
       windowSize: 10,

@@ -19,6 +19,8 @@ export interface PeerChannelHubDeps {
   readonly consumerRelay: IConsumerRelay;
   /** Peer yeniden kaydolduğunda çağrılır (bayat oturumları düşürmek için). */
   readonly onPeerRegistered?: (peerId: string) => void;
+  /** Peer bağlantısı koptuğunda çağrılır (açık stream'leri kapatmak için). */
+  readonly onPeerDisconnected?: (peerId: string) => void;
   readonly logger?: ILogger;
   /** Stale sweep aralığı (ms). */
   readonly sweepIntervalMs?: number;
@@ -230,6 +232,9 @@ export class PeerChannelHub implements IHubChannel, IPeerDisconnector {
     if (this.sockets.get(peerId) !== socket) return;
     this.sockets.delete(peerId);
     this.deps.disconnectPeer.execute(peerId);
+    // Akış temizliği: peer ölürse in-flight stream'ler idle'a (5 dk) kadar
+    // açık kalmasın — consumer beklemesin, slot hemen boşalsın.
+    this.deps.onPeerDisconnected?.(peerId);
   }
 }
 
